@@ -32,8 +32,6 @@
   --t0: #1f62b5;
   --t1: #b34716;
   --t2: #0b7a5a;
-  --chart-card: #fcfcfb;
-  --chart-dim: rgba(252, 252, 251, 0.8);
   --shadow: 0 1px 2px rgba(20, 22, 26, 0.06), 0 6px 20px rgba(20, 22, 26, 0.06);
   --scrim: rgba(18, 20, 24, 0.42);
   color-scheme: light dark;
@@ -63,8 +61,6 @@
     --t0: #7fb3f0;
     --t1: #f08a5d;
     --t2: #3fcf9f;
-    --chart-card: #fcfcfb;
-    --chart-dim: rgba(252, 252, 251, 0.8);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
     --scrim: rgba(0, 0, 0, 0.6);
   }
@@ -284,7 +280,7 @@ footer p { margin: 0; }
 .eyebrow { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 
 /* ---------- Lesson player ---------- */
-.lesson { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.lesson { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
 .ltop {
   position: sticky; top: 0; z-index: 5;
   background: var(--bg);
@@ -422,34 +418,130 @@ footer p { margin: 0; }
 .fb .hint { color: var(--flag); font-weight: 700; }
 .fb.show { animation: rise 0.3s ease both; }
 
-/* lesson 6 chart */
-.chart-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 10px; }
-.chart-box { position: relative; background: var(--chart-card); border-radius: 10px; overflow: hidden; aspect-ratio: 2600 / 919; }
-.chart-box img { display: block; width: 100%; height: auto; opacity: 0; transition: opacity 0.3s ease; }
-.chart-box.ready img { opacity: 1; }
-.chart-box .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; color: #575c66; }
-.chart-box.ready .ph { display: none; }
-.pane { position: absolute; top: 0; bottom: 0; background: var(--chart-dim); opacity: 0; transition: opacity 0.45s ease; pointer-events: none; }
-.pane.dim { opacity: 1; }
-.pane.p1 { left: 0; width: 36.8%; } .pane.p2 { left: 36.8%; width: 31.4%; } .pane.p3 { left: 68.2%; right: 0; }
-.ckey { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 2px 0; font-size: 0.82rem; color: var(--muted); }
-.ckey + .ckey { margin-top: 4px; }
-.ckey span { display: inline-flex; align-items: center; gap: 6px; }
-.ckey svg { width: 18px; height: 12px; }
-.zoom-hint { margin: 8px 2px 0; font-size: 0.82rem; color: var(--muted); }
+/* lesson 6 chart: placeholder until chart.js mounts (it then draws its own tag, key, chips and states) */
+.vis.mc-fig { padding-top: 10px; }
+.mc-wait .tag { position: static; display: block; height: 22px; line-height: 22px; margin: 0 2px 21px; }
+.mc-box { aspect-ratio: 4 / 3; margin-bottom: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; text-align: center; font-size: 0.9rem; color: var(--muted); }
+@media (min-width: 540px) { .mc-box { aspect-ratio: 16 / 9; } }
 .conc { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: c; }
 .conc li { position: relative; padding: 14px 14px 14px 52px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; line-height: 1.5; counter-increment: c; }
 .conc li::before { content: counter(c); position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 0.9rem; display: flex; align-items: center; justify-content: center; }
 .limits { margin: 18px 0 0; padding: 14px 16px; border-radius: 14px; background: var(--track); font-size: 0.95rem; }
 .limits b { display: block; margin-bottom: 2px; }
 
-/* chart viewer */
-.viewer { position: fixed; inset: 0; z-index: 30; background: rgba(10, 11, 13, 0.94); display: flex; flex-direction: column; }
-.viewer-top { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; padding-top: calc(8px + env(safe-area-inset-top)); color: #e8e6e1; font-size: 0.9rem; }
-.viewer .icon-btn { color: #e8e6e1; }
-.viewer-scroll { flex: 1; overflow: auto; display: flex; align-items: center; -webkit-overflow-scrolling: touch; }
-.viewer-scroll img { display: block; width: 1400px; max-width: none; height: auto; margin: auto; background: #fcfcfb; }
-@media (min-width: 1440px) { .viewer-scroll img { width: 96vw; } }
+/* lesson 1 Dirac-notation slider */
+.qb .ket { margin: 2px 0 14px; text-align: center; white-space: nowrap; font-family: "Times New Roman", Times, serif; font-size: clamp(1.1rem, 5.6vw, 1.5rem); }
+.qb .ket .qa, .qb .ket .qa1 { color: var(--accent); font-weight: 700; }
+.ketx { font-family: "Times New Roman", Times, serif; font-size: 1.05em; }
+.qb .pr { display: grid; grid-template-columns: 6.4em 1fr 3.4em; align-items: center; gap: 8px; margin: 6px 0; font-size: 0.9rem; }
+.qb .pr b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qb .qbar { height: 12px; background: var(--track); border-radius: 6px; overflow: hidden; }
+.qb .pf { height: 100%; background: var(--accent); transition: width 0.15s; }
+.qb .pf.p1 { background: var(--accent-deep); }
+.qb .ql { display: block; margin: 14px 0 0; font-size: 0.85rem; color: var(--muted); }
+.qb input[type=range] { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .qb .pf { transition: none; } }
+.qb .bs { display: block; width: 100%; max-width: 230px; height: auto; margin: 0 auto; overflow: visible; }
+.qb .bs-o { fill: var(--accent-soft); stroke: var(--muted); stroke-width: 1.3; }
+.qb .bs-ef { fill: none; stroke: var(--muted); stroke-width: 1.1; }
+.qb .bs-eb { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.7; }
+.qb .bs-ax { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.qb .bs-arc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.qb .bs-th { fill: var(--accent); font: italic 15px "Times New Roman", Times, serif; text-anchor: middle; }
+.qb .bs-v { stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; }
+.qb .bs-tip, .qb .bs-c { fill: var(--accent); }
+.qb .bs-l { fill: var(--text); font: 17px "Times New Roman", Times, serif; text-anchor: middle; }
+.qb .bs-cap { margin: 4px 0 10px; text-align: center; font-size: 0.8rem; color: var(--muted); }
+.qb .bs.gs { max-width: 260px; }
+.qb .bs-l.sm { font-size: 14px; }
+.qb .bs-drop { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.6; }
+.qb .gk sup { font-size: 0.62em; line-height: 0; }
+.qb .gh { margin-top: 14px; }
+.trow.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tb.gb { font-family: "Times New Roman", Times, serif; font-size: 1.15rem; }
+.tb.gb.gp { color: var(--t2); } .tb.gb.gh2 { color: var(--accent); } .tb.gb.gph { color: var(--t1); }
+.tb.gb:active { background: var(--accent-soft); }
+.qb .gnote { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
+.qb .gd { margin: 2px 0 0; min-height: 2.6em; font-size: 0.88rem; color: var(--muted); }
+.lbx .lbs { display: block; width: 100%; height: auto; overflow: hidden; }
+.lbx .lb { fill: var(--accent); }
+.lbx .lb-o { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.lbx .lb-v { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; fill: var(--text); font-size: 10.5px; font-weight: 700; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.lbx .lb-d { fill: var(--muted); font-size: 12px; text-anchor: middle; }
+.lbx .lw { color: var(--text); font-weight: 700; }
+.lbx .lends { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-top: -4px; }
+.dpx .dps { display: block; width: 100%; height: auto; overflow: visible; margin: 2px 0 4px; }
+.dpx .dp-c { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.dpx .dp-r { stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.dpx .dp-rl, .dpx .dp-bl, .dpx .dp-vl { font: 14px "Times New Roman", Times, serif; fill: var(--muted); }
+.dpx .dp-bl { fill: var(--text); } .dpx .dp-vl { fill: var(--accent); } .dpx .dp-rl { text-anchor: end; }
+.dpx .dp-b { stroke: var(--text); stroke-width: 3; stroke-linecap: round; } .dpx .dp-tipb { fill: var(--text); }
+.dpx .dp-v { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; } .dpx .dp-tip, .dpx .dp-o { fill: var(--accent); }
+.dpx .dp-drop { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.dpx .dp-sh { stroke: var(--t1); stroke-width: 6; stroke-linecap: round; opacity: 0.85; }
+.dpx .dp-shl { font: 13px "Times New Roman", Times, serif; fill: var(--t1); text-anchor: middle; }
+.dpx .dp-arc { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.dpx .dp-th { font: italic 14px "Times New Roman", Times, serif; fill: var(--accent); text-anchor: middle; }
+.dpx .dk { font-size: clamp(1rem, 4.8vw, 1.25rem); margin: 4px 0 8px; }
+.dpx .dpcs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.dpx .dpc svg { display: block; width: 100%; height: auto; }
+.dpx .dpt { margin: 0 0 2px; font-size: 0.8rem; font-weight: 700; color: var(--muted); text-align: center; }
+.dpx .dl-ben { fill: var(--muted); opacity: 0.7; }
+.lbx .lb-d.sm { font-size: 10px; }
+.grx .grs { display: block; width: 100%; height: auto; overflow: visible; }
+.grx .gr-c { fill: none; stroke: var(--line); stroke-width: 1.3; }
+.grx .gr-ax { stroke: var(--line); stroke-width: 1.2; }
+.grx .gr-l { font: 14px "Times New Roman", Times, serif; fill: var(--muted); text-anchor: middle; }
+.grx .gr-arr line { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; } .grx .gr-arr polygon, .grx .gr-o { fill: var(--accent); }
+.grx .gr-blur line { stroke: var(--accent); stroke-width: 2.5; opacity: 0.13; }
+.grx .gr-th path { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+.grx .gr-th text { font: italic 13px "Times New Roman", Times, serif; fill: var(--muted); }
+.grx .gr-n { font: 13px "Times New Roman", Times, serif; fill: var(--text); font-variant-numeric: tabular-nums; }
+.grx .gr-cap { font-size: 11px; fill: var(--muted); }
+.grx .grk { font-size: clamp(1rem, 4.8vw, 1.2rem); margin: 6px 0 4px; }
+.grx .gri { margin-top: 10px; }
+.grx .grrow { display: grid; grid-template-columns: 4.6em 1fr; align-items: center; gap: 8px; margin: 8px 0; font-size: 0.85rem; color: var(--muted); }
+.grx .grtrack { position: relative; height: 18px; }
+.grx .grtrack::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--line); }
+.grx .grbr { position: absolute; left: 50%; top: 0; height: 18px; transform: translateX(-50%); border: 2.5px solid var(--muted); border-top: 0; border-bottom: 0; transition: width 0.45s ease; }
+.grx .grbr::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2.5px solid currentColor; transform: translateY(-50%); }
+.grx .grbr.eps { color: var(--muted); }
+.grx .grbr.ci { border-color: var(--flag); color: var(--flag); } .grx .grbr.ci.ok { border-color: var(--ok); color: var(--ok); }
+.grx .grv { margin: 4px 0 0; font-size: 0.85rem; min-height: 1.3em; }
+.grx .gr-run { margin-top: 10px; width: 100%; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .grx .grbr { transition: none; } }
+/* lesson 5 toy */
+.toy .tg-h { margin: 0 0 6px; font-size: 0.82rem; font-weight: 700; color: var(--muted); }
+.toy .tg-h i { font-family: "Times New Roman", Times, serif; font-size: 1rem; color: var(--text); }
+.toy .tFl { color: var(--flag); } .toy .tOk { color: var(--ok); }
+.trow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; }
+.trow.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tb {
+  min-width: 0; min-height: 44px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1.5px solid var(--line); border-radius: 12px; background: transparent;
+  color: var(--text); font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+  cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.tb[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tb.tn { font-size: 0.88rem; color: var(--muted); }
+.tb.tn svg { width: 12px; height: 12px; flex: none; overflow: visible; }
+.tb.tn .mk { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.tb.tn[aria-pressed="true"] { background: var(--surface); color: var(--text); }
+.tb.tn[aria-pressed="true"] .mk { stroke: none; }
+.tb.n0[aria-pressed="true"] { border-color: var(--t0); box-shadow: inset 0 0 0 1px var(--t0); } .tb.n0[aria-pressed="true"] .mk { fill: var(--c0); }
+.tb.n1[aria-pressed="true"] { border-color: var(--t1); box-shadow: inset 0 0 0 1px var(--t1); } .tb.n1[aria-pressed="true"] .mk { fill: var(--c1); }
+.tb.n2[aria-pressed="true"] { border-color: var(--t2); box-shadow: inset 0 0 0 1px var(--t2); } .tb.n2[aria-pressed="true"] .mk { fill: var(--c2); }
+.tout { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tout p { margin: 0; }
+.tout .tr { font-size: 1rem; }
+.tout .tr b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.tbar { position: relative; height: 12px; margin: 10px 2px 8px; border-radius: 6px; background: var(--track); }
+.tfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; transition: width 0.35s ease; }
+.tci { position: absolute; top: -4px; bottom: -4px; min-width: 4px; border-left: 2px solid var(--text); border-right: 2px solid var(--text); transition: left 0.35s ease, right 0.35s ease; }
+.tci-t { font-size: 0.84rem; color: var(--muted); }
+.tout .tvd { margin-top: 6px; font-weight: 700; font-size: 0.95rem; }
+.tvd.ok { color: var(--ok); } .tvd.fl { color: var(--flag); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -476,12 +568,12 @@ footer p { margin: 0; }
           <path class="seg" data-seg="4" vector-effect="non-scaling-stroke" d="M72 414 C72 472 28 474 28 532"/>
           <path class="seg" data-seg="5" vector-effect="non-scaling-stroke" d="M28 532 C28 590 72 592 72 650"/>
         </svg>
-        <div class="stop l" data-n="1" style="--x:28%;--row:0"><button class="node" data-n="1" type="button"><span aria-hidden="true">1</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">Quantum computation and noise</span><span class="m">about 2 min</span></div></div>
-        <div class="stop r" data-n="2" style="--x:72%;--row:1"><button class="node" data-n="2" type="button"><span aria-hidden="true">2</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">Benford’s Law</span><span class="m">about 2 min</span></div></div>
+        <div class="stop l" data-n="1" style="--x:28%;--row:0"><button class="node" data-n="1" type="button"><span aria-hidden="true">1</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">Quantum computation and noise</span><span class="m">about 5 min</span></div></div>
+        <div class="stop r" data-n="2" style="--x:72%;--row:1"><button class="node" data-n="2" type="button"><span aria-hidden="true">2</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">Benford’s Law</span><span class="m">about 3 min</span></div></div>
         <div class="stop l" data-n="3" style="--x:28%;--row:2"><button class="node" data-n="3" type="button"><span aria-hidden="true">3</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">CSWAP</span><span class="m">about 2 min</span></div></div>
-        <div class="stop r" data-n="4" style="--x:72%;--row:3"><button class="node" data-n="4" type="button"><span aria-hidden="true">4</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">IQAE</span><span class="m">about 2 min</span></div></div>
-        <div class="stop l" data-n="5" style="--x:28%;--row:4"><button class="node" data-n="5" type="button"><span aria-hidden="true">5</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">Tie back to noise</span><span class="m">about 2 min</span></div></div>
-        <div class="stop r" data-n="6" style="--x:72%;--row:5"><button class="node" data-n="6" type="button"><span aria-hidden="true">6</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">The findings</span><span class="m">about 3 min</span></div></div>
+        <div class="stop r" data-n="4" style="--x:72%;--row:3"><button class="node" data-n="4" type="button"><span aria-hidden="true">4</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">IQAE</span><span class="m">about 3 min</span></div></div>
+        <div class="stop l" data-n="5" style="--x:28%;--row:4"><button class="node" data-n="5" type="button"><span aria-hidden="true">5</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">Tie back to noise</span><span class="m">about 3 min</span></div></div>
+        <div class="stop r" data-n="6" style="--x:72%;--row:5"><button class="node" data-n="6" type="button"><span aria-hidden="true">6</span><span class="badge" aria-hidden="true"></span></button><div class="lbl"><span class="t">The findings</span><span class="m">about 4 min</span></div></div>
       </div>
       <div class="skip-row">
         <button class="btn soft" id="skip" type="button">Skip to findings <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
@@ -524,14 +616,7 @@ footer p { margin: 0; }
   </div>
 </div>
 
-<div id="viewer" class="viewer" hidden role="dialog" aria-modal="true" aria-label="Chart 1, full size">
-  <div class="viewer-top">
-    <span>Swipe sideways to see all three panels.</span>
-    <button class="icon-btn" id="vclose" type="button" aria-label="Close full-size chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <div class="viewer-scroll" id="vscroll"></div>
-</div>
-
+<script src="toys.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

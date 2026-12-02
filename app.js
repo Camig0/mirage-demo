@@ -1,4 +1,5 @@
-/* MIRAGE demo, stage 1. Plain JS, no libraries, nothing sent anywhere.
+/* MIRAGE demo, stages 1-2. Plain JS, no libraries, nothing sent anywhere.
+   Lesson 6 adds chart.js (which fetches chart1.json) only when it opens.
    Progress lives only in this browser (localStorage, key mirage-progress-v1). */
 (function () {
   'use strict';
@@ -401,66 +402,510 @@
     return fig('Simulation', 'Precision: noiseless 99.2%, H2 61.3%, Forte 47.0%. Recall: noiseless 99.4%, H2 99.6%, Forte 100.0%.', inner);
   };
 
-  /* Lesson 6 chart (stage 1: the static Chart 1 image; created only when lesson 6 renders) */
-  var CHART_ALT = 'Chart 1, three panels (Noiseless, H2, Forte): each run’s f-hat plotted against lambda, with the true F line and the dashed line tau = 0.8487. Noiseless runs sit on the true F; H2 runs fall below it in bands; Forte runs fall further.';
-  function chartFig(focus) {
-    var key =
-      '<div class="ckey">' +
-      '<span><svg viewBox="0 0 18 12" aria-hidden="true"><circle cx="9" cy="6" r="4.5" fill="#2a76d2"/></svg>Noiseless</span>' +
-      '<span><svg viewBox="0 0 18 12" aria-hidden="true"><rect x="4.5" y="1.5" width="9" height="9" fill="#e0632e"/></svg>H2</span>' +
-      '<span><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M9 1 L14 11 L4 11 Z" fill="#13a37a"/></svg>Forte</span></div>' +
-      '<div class="ckey">' +
-      '<span><svg viewBox="0 0 18 12" aria-hidden="true"><line x1="1" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="2.5"/></svg>true <i>F</i></span>' +
-      '<span><svg viewBox="0 0 18 12" aria-hidden="true"><line x1="1" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3"/></svg>τ = 0.8487</span></div>';
-    return '<figure class="vis chart">' +
-      '<span class="tag sim">Simulation</span>' +
-      '<button class="chart-btn" type="button" aria-label="Open Chart 1 full size">' +
-      '<span class="chart-box" style="display:block"><img src="chart-1.png" width="2600" height="919" decoding="async" alt="' + esc(CHART_ALT) + '">' +
-      '<span class="ph">Loading chart…</span>' +
-      '<span class="pane p1"></span><span class="pane p2"></span><span class="pane p3"></span></span></button>' +
-      key +
-      '<p class="zoom-hint">Tap the chart to see it full size.</p>' +
-      '</figure>';
+  /* Lesson 6 chart (stage 2): chart.js (canvas Chart 1, which fetches chart1.json) is added to the
+     page only when lesson 6 opens. One chart is mounted at a time; it is destroyed whenever the card
+     changes or the lesson closes. Until chart.js is in, the host shows "Loading chart…". */
+  var CHART_ERR = 'The chart did not load. Check your connection and try again.';
+  var chart = null, chartWait = null; /* chartWait = { host, focus } while chart.js loads */
+  function chartScript() {
+    if (window.MirageChart || document.getElementById('mc-js')) return;
+    var sc = document.createElement('script');
+    sc.id = 'mc-js';
+    sc.src = 'chart.js';
+    sc.onload = function () { if (window.MirageChart) mountWaiting(); else chartFailed(sc); };
+    sc.onerror = function () { chartFailed(sc); };
+    document.head.appendChild(sc);
+  }
+  function mountWaiting() {
+    var w = chartWait;
+    chartWait = null;
+    if (w && document.body.contains(w.host)) chart = window.MirageChart.mount(w.host, { step: w.focus });
+  }
+  function chartFailed(sc) {
+    if (sc.parentNode) sc.parentNode.removeChild(sc); /* so Retry can add it again */
+    var w = chartWait;
+    if (!w || !document.body.contains(w.host)) return;
+    var box = w.host.querySelector('.mc-box');
+    box.innerHTML = '<span>' + CHART_ERR + '</span><button class="btn primary" type="button">Retry</button>';
+    box.querySelector('button').addEventListener('click', function () {
+      box.textContent = 'Loading chart…';
+      chartScript();
+    });
+  }
+  function dropChart() {
+    chartWait = null;
+    if (chart) { chart.destroy(); chart = null; }
+  }
+  function chartFig() {
+    return '<figure class="vis chart mc-fig"><div class="mc-host">' +
+      '<div class="mc-wait"><span class="tag sim">Simulation</span><div class="mc-box" role="status">Loading chart…</div></div>' +
+      '</div></figure>';
   }
   function setupChart(el, focus) {
-    var box = el.querySelector('.chart-box'), img = box.querySelector('img'), ph = box.querySelector('.ph');
-    function ready() { box.classList.add('ready'); }
-    if (img.complete && img.naturalWidth) ready();
-    else {
-      img.addEventListener('load', ready);
-      img.addEventListener('error', function () { ph.textContent = 'The chart did not load. Check your connection and try again.'; });
-    }
-    var panes = box.querySelectorAll('.pane');
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        for (var i = 0; i < panes.length; i++) panes[i].classList.toggle('dim', !!focus && i + 1 !== focus);
-      });
-    });
-    el.querySelector('.chart-btn').addEventListener('click', openViewer);
+    var host = el.querySelector('.mc-host');
+    dropChart(); dropToy();
+    if (window.MirageChart) { chart = window.MirageChart.mount(host, { step: focus }); return; }
+    chartWait = { host: host, focus: focus };
+    chartScript();
   }
   function chartCard(t, h, focus) {
     return { t: t, h: h, vis: function () { return chartFig(focus); }, after: function (el) { setupChart(el, focus); } };
   }
+
+  /* ---------------- Toys ----------------
+     A toy fills its lesson's { toy: name } slot once it exists in TOYS; other slots stay skipped. */
+  var TOYS = {};
+
+  /* Toys from toys.js (window.MirageToys, loaded before this file). Each renders its own instruction and tag;
+     one is mounted at a time and destroyed whenever the card changes or the lesson closes, like the chart.
+     Lessons 2 and 3 use their own cards instead of toys.js's lambda-bars and overlap-meter. */
+  var mtoy = null;
+  function dropToy() { if (mtoy) { mtoy.destroy(); mtoy = null; } }
+  if (window.MirageToys) ['noise-slider', 'iqae-rounds'].forEach(function (name) {
+    if (!window.MirageToys[name]) return;
+    TOYS[name] = {
+      t: 'Try it', h: '', top: true, /* heading above: the toy brings its own instruction */
+      vis: function () { return '<div class="mt-host"></div>'; },
+      after: function (el) { dropToy(); mtoy = window.MirageToys[name](el.querySelector('.mt-host')); }
+    };
+  });
+
+  /* Lesson 4, card 3: Grover steps vs interval width (Illustration). θ drawn small (3.5°) for clarity at Miguel's request (2026-12-02);
+     the study's θ = asin(√((1 − F)/2)) is about 11° for λ = 0.5.
+     Each Grover step turns the state by 2θ; each run is repeated 1024 times (shots = 1024 in the study code), so the
+     oracle-query count is 1024 × k. Interval half-width drawn ∝ 1/(2k + 1): the textbook amplitude-estimation scaling, not a study number.
+     The ε bracket is scaled so the interval first fits at k = 3 (3,072 queries, the study's smallest schedule); illustration only. */
+  var GR = { cx: 150, cy: 128, R: 104 };
+  function grP(a, r) { r = r || GR.R; return [GR.cx + r * Math.cos(a), GR.cy - r * Math.sin(a)]; }
+  V.grover = function () {
+    var g = grP(Math.PI / 2), b = grP(0);
+    return '<figure class="vis toy qb grx"><span class="tag">Illustration</span>' +
+      '<svg class="grs" viewBox="0 6 300 244" role="img" aria-label="Grover steps turn the state arrow around a circle by 2 theta each step">' +
+      '<circle class="gr-c" cx="' + GR.cx + '" cy="' + GR.cy + '" r="' + GR.R + '"/>' +
+      '<line class="gr-ax" x1="' + (GR.cx - GR.R) + '" y1="' + GR.cy + '" x2="' + (GR.cx + GR.R) + '" y2="' + GR.cy + '"/>' +
+      '<line class="gr-ax" x1="' + GR.cx + '" y1="' + (GR.cy - GR.R) + '" x2="' + GR.cx + '" y2="' + (GR.cy + GR.R) + '"/>' +
+      '<text class="gr-l" x="' + g[0] + '" y="' + (g[1] - 7) + '">|good⟩</text>' +
+      '<text class="gr-l" x="' + (b[0] + 4) + '" y="' + (b[1] + 18) + '" text-anchor="end">|bad⟩</text>' +
+      '<text class="gr-n" x="4" y="22"></text>' +
+      '<g class="gr-th"></g><g class="gr-blur"></g><g class="gr-arr"></g>' +
+      '<circle class="gr-o" cx="' + GR.cx + '" cy="' + GR.cy + '" r="3"/>' +
+      '<text class="gr-cap" x="4" y="242">θ drawn small for clarity</text></svg>' +
+      '<p class="ket grk" aria-live="polite"></p>' +
+      '<label class="ql" for="gk">Grover steps per round <span class="lw"></span></label>' +
+      '<input id="gk" type="range" min="1" max="8" step="1" value="1">' +
+      '<div class="gri">' +
+      '<div class="grrow"><span>Target ε</span><div class="grtrack"><div class="grbr eps"></div></div></div>' +
+      '<div class="grrow"><span>Interval</span><div class="grtrack"><div class="grbr ci"></div></div></div>' +
+      '<p class="grv" aria-live="polite"></p></div>' +
+      '<button class="btn gr-run" type="button">Run again</button></figure>';
+  };
+  function groverToy(el) {
+    var th = 3.5 * Math.PI / 180, r = el.querySelector('#gk'), raf = 0;
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var EPS_W = 0.16, W0 = 1.0; /* ε bracket width and k = 0 interval width, in track fractions (illustration) */
+    var q = grP(th, 70);
+    el.querySelector('.gr-th').innerHTML = '<path d="M' + (GR.cx + 70) + ' ' + GR.cy + ' A70 70 0 0 0 ' + f1(q[0]) + ' ' + f1(q[1]) + '"/>' +
+      '<text x="' + f1(GR.cx + 76) + '" y="' + f1(GR.cy + 14) + '">θ</text>';
+    /* arrow from the centre with an arrowhead, at angle a */
+    function arw(a, op) {
+      var t = grP(a), b = grP(a, GR.R - 11), nx = -Math.sin(a) * 5.5, ny = -Math.cos(a) * 5.5;
+      return '<g style="opacity:' + op + '"><line x1="' + GR.cx + '" y1="' + GR.cy + '" x2="' + f1(b[0]) + '" y2="' + f1(b[1]) + '"/>' +
+        '<polygon points="' + f1(t[0]) + ',' + f1(t[1]) + ' ' + f1(b[0] + nx) + ',' + f1(b[1] + ny) + ' ' + f1(b[0] - nx) + ',' + f1(b[1] - ny) + '"/></g>';
+    }
+    /* the state flips across the |bad> axis and back on every Grover step (oracle, then diffusion): too fast to see,
+       so it is drawn as a motion-blurred wedge from −φ to +φ with an arrowhead at each edge (3Blue1Brown style) */
+    function draw(phi, wiggling) {
+      var s = '';
+      if (wiggling) for (var i = 0; i <= 16; i++) { var a = -phi + 2 * phi * i / 16, w = grP(a, GR.R - 4); s += '<line x1="' + GR.cx + '" y1="' + GR.cy + '" x2="' + f1(w[0]) + '" y2="' + f1(w[1]) + '"/>'; }
+      el.querySelector('.gr-blur').innerHTML = s;
+      el.querySelector('.gr-arr').innerHTML = (wiggling ? arw(-phi, 0.6) : '') + arw(phi, 1);
+    }
+    function interval(k) {
+      var w = W0 / (2 * k + 1), ok = w <= EPS_W + 1e-9, ci = el.querySelector('.grbr.ci');
+      ci.style.width = (w * 100) + '%'; ci.classList.toggle('ok', ok);
+      el.querySelector('.grbr.eps').style.width = (EPS_W * 100) + '%';
+      el.querySelector('.grv').textContent = ok ? 'Narrow enough: the interval fits inside ε.' : 'Still wider than ε: IQAE would add more steps.';
+    }
+    function count(n) { el.querySelector('.gr-n').textContent = '#Queries = ' + n.toLocaleString('en-US'); }
+    function run() {
+      if (raf) cancelAnimationFrame(raf); raf = 0;
+      var k = +r.value, total = 1024 * k, end = (2 * k + 1) * th;
+      el.querySelector('.grk').innerHTML = 'oracle queries = 1024 × ' + k + ' = <span class="qa">' + total.toLocaleString('en-US') + '</span>';
+      el.querySelector('.lw').textContent = '· k = ' + k;
+      r.setAttribute('aria-valuetext', k + ' Grover steps per round, ' + total + ' oracle queries');
+      if (reduce) { draw(end, false); count(total); interval(k); return; }
+      interval(0); el.querySelector('.grv').textContent = 'Running ' + k + ' Grover step' + (k > 1 ? 's' : '') + ' per round…';
+      var t0 = 0, dur = 900 + 380 * k;
+      (function frame(now) {
+        if (!el.isConnected) { raf = 0; return; }
+        if (!t0) t0 = now;
+        var u = Math.min(1, (now - t0) / dur);
+        draw(th + (end - th) * u, u < 1); count(Math.round(total * u));
+        if (u < 1) raf = requestAnimationFrame(frame); else { raf = 0; interval(k); }
+      })(performance.now());
+    }
+    r.addEventListener('input', run);
+    el.querySelector('.gr-run').addEventListener('click', run);
+    interval(0); run();
+  }
+
+  /* Lesson 3, card 3: overlap as a dot product (Illustration). |B> and |psi(λ)> drawn in the plane they span,
+     at their true angle: cos θ = <B|psi> = sqrt(F(λ)). */
+  var DP = { cx: 70, cy: 150, R: 132 };
+  V.dot = function () {
+    var thR = Math.acos(Math.sqrt(trueF(0))), rx = DP.cx + DP.R * Math.cos(thR), ry = DP.cy - DP.R * Math.sin(thR);
+    var svgs = '<svg class="dps" viewBox="0 46 300 128" role="img" aria-label="Two arrows: Benford and the ledger. The shadow of the ledger arrow on the Benford arrow is their dot product.">' +
+      '<path class="dp-c" d="M' + (DP.cx + DP.R) + ' ' + DP.cy + ' A' + DP.R + ' ' + DP.R + ' 0 0 0 ' + f1(DP.cx + DP.R * Math.SQRT1_2) + ' ' + f1(DP.cy - DP.R * Math.SQRT1_2) + '"/>' +
+      '<line class="dp-r" x1="' + DP.cx + '" y1="' + DP.cy + '" x2="' + f1(rx) + '" y2="' + f1(ry) + '"/>' +
+      '<text class="dp-rl" x="' + f1(rx - 10) + '" y="' + f1(ry - 10) + '">|R⟩ reverse</text>' +
+      '<line class="dp-drop" x1="0" y1="0" x2="0" y2="0"/>' +
+      '<line class="dp-b" x1="' + DP.cx + '" y1="' + DP.cy + '" x2="' + (DP.cx + DP.R) + '" y2="' + DP.cy + '"/>' +
+      '<line class="dp-sh" x1="' + DP.cx + '" y1="' + DP.cy + '" x2="0" y2="' + DP.cy + '"/>' +
+      '<path class="dp-arc" d=""/><text class="dp-th" x="0" y="0">θ</text>' +
+      '<line class="dp-v" x1="' + DP.cx + '" y1="' + DP.cy + '" x2="0" y2="0"/><circle class="dp-tip" r="5"/>' +
+      '<circle class="dp-tipb" cx="' + (DP.cx + DP.R) + '" cy="' + DP.cy + '" r="5"/><circle class="dp-o" cx="' + DP.cx + '" cy="' + DP.cy + '" r="3"/>' +
+      '<text class="dp-bl" x="' + (DP.cx + DP.R + 8) + '" y="' + (DP.cy + 5) + '">|B⟩</text>' +
+      '<text class="dp-vl" x="0" y="0">|ψ⟩</text>' +
+      '<text class="dp-shl" x="0" y="' + (DP.cy + 18) + '">⟨B|ψ⟩</text></svg>';
+    function chart(cls, title) {
+      var x0 = 4, w = 132, slot = w / 9, bw = slot * 0.64, base = 70, s = '';
+      for (var i = 0; i < 9; i++) {
+        var bx = x0 + i * slot + (slot - bw) / 2;
+        s += '<rect class="' + cls + '" x="' + f1(bx) + '" width="' + f1(bw) + '" y="' + base + '" height="0" rx="2"/>' +
+          '<text class="lb-d sm" x="' + f1(bx + bw / 2) + '" y="' + (base + 13) + '">' + (i + 1) + '</text>';
+      }
+      return '<div class="dpc"><p class="dpt">' + title + '</p><svg viewBox="0 0 140 86" aria-hidden="true">' +
+        '<line class="ln2" x1="' + x0 + '" y1="' + base + '" x2="' + (x0 + w) + '" y2="' + base + '"/>' + s + '</svg></div>';
+    }
+    return '<figure class="vis toy qb lbx dpx"><span class="tag">Illustration</span>' + svgs +
+      '<p class="ket dk" aria-live="polite"></p>' +
+      '<label class="ql" for="dl">Slide to set the ledger’s λ <span class="lw"></span></label>' +
+      '<input id="dl" type="range" min="0" max="100" step="1" value="50">' +
+      '<div class="lends"><span>reverse</span><span>Benford</span></div>' +
+      '<div class="dpcs">' + chart('lb dl-b', 'This ledger') + chart('lb dl-ben', 'Benford') + '</div></figure>';
+  };
+  function dotToy(el) {
+    var r = el.querySelector('#dl'), max = 0.34, H = 62, base = 70;
+    function setBars(rects, d) {
+      for (var i = 0; i < 9; i++) { var h = Math.max(1, d[i] / max * H); rects[i].setAttribute('y', f1(base - h)); rects[i].setAttribute('height', f1(h)); }
+    }
+    setBars(el.querySelectorAll('.dl-ben'), BEN);
+    function show() {
+      var l = r.value / 100, F = trueF(l), c = Math.sqrt(F), th = Math.acos(Math.min(1, c));
+      var tx = DP.cx + DP.R * Math.cos(th), ty = DP.cy - DP.R * Math.sin(th), foot = DP.cx + DP.R * c;
+      var v = el.querySelector('.dp-v'), tip = el.querySelector('.dp-tip'), dr = el.querySelector('.dp-drop'), sh = el.querySelector('.dp-sh');
+      v.setAttribute('x2', f1(tx)); v.setAttribute('y2', f1(ty)); tip.setAttribute('cx', f1(tx)); tip.setAttribute('cy', f1(ty));
+      dr.setAttribute('x1', f1(tx)); dr.setAttribute('y1', f1(ty)); dr.setAttribute('x2', f1(tx)); dr.setAttribute('y2', DP.cy);
+      sh.setAttribute('x2', f1(foot));
+      var ra = 46, arc = el.querySelector('.dp-arc'), thl = el.querySelector('.dp-th');
+      arc.setAttribute('d', th < 0.02 ? '' : 'M' + (DP.cx + ra) + ' ' + DP.cy + ' A' + ra + ' ' + ra + ' 0 0 0 ' + f1(DP.cx + ra * Math.cos(th)) + ' ' + f1(DP.cy - ra * Math.sin(th)));
+      thl.setAttribute('x', f1(DP.cx + (ra + 10) * Math.cos(th / 2))); thl.setAttribute('y', f1(DP.cy - (ra + 10) * Math.sin(th / 2) + 5));
+      thl.style.display = th < 0.08 ? 'none' : '';
+      var vl = el.querySelector('.dp-vl'); vl.setAttribute('x', f1(tx + 9)); vl.setAttribute('y', f1(ty + 5));
+      el.querySelector('.dp-shl').setAttribute('x', f1(DP.cx + (foot - DP.cx) / 2));
+      setBars(el.querySelectorAll('.dl-b'), mixDist(l));
+      el.querySelector('.dk').innerHTML = '⟨B|ψ⟩ = <span class="qa">' + c.toFixed(2) + '</span> &nbsp;·&nbsp; <i>F</i> = ⟨B|ψ⟩<sup>2</sup> = <span class="qa">' + F.toFixed(2) + '</span>';
+      el.querySelector('.lw').textContent = '· λ = ' + l.toFixed(2);
+      r.setAttribute('aria-valuetext', 'lambda ' + l.toFixed(2) + ', overlap F ' + F.toFixed(2));
+    }
+    r.addEventListener('input', show);
+    show();
+  }
+
+  /* Lesson 2 toy slot: the ledger as a quantum state (Illustration). Bars are m(d)^2 from amp(λ), the study's mix. */
+  TOYS['lambda-bars'] = {
+    t: 'A ledger as a quantum state',
+    h: '<p>In the circuit, a ledger is a <b>quantum state</b>. Each first digit <i>d</i> gets its own state |<i>d</i>⟩, and the chance of measuring <i>d</i> is that bar’s height. λ mixes the Benford state |B⟩ with the reverse state |R⟩; <i>N</i> rescales the mix so the chances add up to 1. Slide λ and watch the pattern move.</p>',
+    vis: function () {
+      var x0 = 18, w = 288, slot = w / 9, bw = slot * 0.62, base = 136, s = '';
+      for (var i = 0; i < 9; i++) {
+        var bx = x0 + i * slot + (slot - bw) / 2;
+        s += '<rect class="lb-o" x="' + f1(bx - 2) + '" width="' + f1(bw + 4) + '" y="0" height="0" rx="3"/>' +
+          '<rect class="lb" x="' + f1(bx) + '" width="' + f1(bw) + '" y="' + base + '" height="0" rx="3"/>' +
+          '<text class="lb-v" x="' + f1(bx + bw / 2) + '" y="0"></text>' +
+          '<text class="lb-d" x="' + f1(bx + bw / 2) + '" y="' + (base + 17) + '">' + (i + 1) + '</text>';
+      }
+      s += '<line class="ln2" x1="' + x0 + '" y1="' + base + '" x2="' + (x0 + w) + '" y2="' + base + '"/>' +
+        '<text class="lb-d" x="' + (x0 + w / 2) + '" y="' + (base + 34) + '">first digit <tspan font-style="italic">d</tspan></text>';
+      return '<figure class="vis toy qb lbx"><span class="tag">Illustration</span>' +
+        '<p class="ket lk" aria-live="polite"></p>' +
+        '<p class="bs-cap">|B⟩ = Benford, |R⟩ = reverse. Dashed outlines: pure Benford.</p>' +
+        '<svg class="lbs" viewBox="0 0 324 176" role="img" aria-label="Chance of measuring each first digit, 1 to 9">' + s + '</svg>' +
+        '<label class="ql" for="lp">Slide to set λ <span class="lw"></span></label>' +
+        '<input id="lp" type="range" min="0" max="100" step="1" value="50">' +
+        '<div class="lends"><span>reverse</span><span>Benford</span></div></figure>';
+    },
+    after: function (el) {
+      var r = el.querySelector('#lp'), base = 136, H = 104, max = 0.34;
+      var bars = el.querySelectorAll('.lb'), outs = el.querySelectorAll('.lb-o'), vals = el.querySelectorAll('.lb-v');
+      for (var i = 0; i < 9; i++) {
+        var oh = BEN[i] / max * H;
+        outs[i].setAttribute('y', f1(base - oh)); outs[i].setAttribute('height', f1(oh));
+      }
+      function show() {
+        var l = r.value / 100, d = mixDist(l);
+        for (var i = 0; i < 9; i++) {
+          var h = Math.max(1, d[i] / max * H);
+          bars[i].setAttribute('y', f1(base - h)); bars[i].setAttribute('height', f1(h));
+          vals[i].setAttribute('y', f1(base - h - 5));
+          vals[i].textContent = Math.round(d[i] * 100) + '%';
+        }
+        el.querySelector('.lk').innerHTML = '|ψ⟩ = ( <span class="qa">√' + l.toFixed(2) + '</span>&thinsp;|B⟩ + <span class="qa">√' + (1 - l).toFixed(2) + '</span>&thinsp;|R⟩ ) / <i>N</i>';
+        el.querySelector('.lw').textContent = '· λ = ' + l.toFixed(2);
+        r.setAttribute('aria-valuetext', 'lambda ' + l.toFixed(2) + '; digit 1: ' + Math.round(d[0] * 100) + '%, digit 9: ' + Math.round(d[8] * 100) + '%');
+      }
+      r.addEventListener('input', show);
+      show();
+    }
+  };
+
+  /* Lesson 1, card 4: gates on the Bloch sphere (Illustration). State kept as amplitudes a|0> + b|1>;
+     each gate is its 2x2 matrix, and the arrow is animated as the matching rotation of the Bloch vector. */
+  var GATES = {
+    X: { m: [[[0, 0], [1, 0]], [[1, 0], [0, 0]]], ax: [1, 0, 0], ang: Math.PI, d: 'X: a half-turn around the x-axis (through |+⟩). It swaps |0⟩ and |1⟩.' },
+    Y: { m: [[[0, 0], [0, -1]], [[0, 1], [0, 0]]], ax: [0, 1, 0], ang: Math.PI, d: 'Y: a half-turn around the y-axis (through |+i⟩).' },
+    Z: { m: [[[1, 0], [0, 0]], [[0, 0], [-1, 0]]], ax: [0, 0, 1], ang: Math.PI, d: 'Z: a half-turn around the vertical axis. It flips the phase, not the chances.' },
+    H: { m: [[[Math.SQRT1_2, 0], [Math.SQRT1_2, 0]], [[Math.SQRT1_2, 0], [-Math.SQRT1_2, 0]]], ax: [Math.SQRT1_2, 0, Math.SQRT1_2], ang: Math.PI, d: 'H (Hadamard): a half-turn around the diagonal between x and the top. It turns |0⟩ into |+⟩, an even mix.' },
+    S: { m: [[[1, 0], [0, 0]], [[0, 0], [0, 1]]], ax: [0, 0, 1], ang: Math.PI / 2, d: 'S: a quarter-turn around the vertical axis. It adds π/2 to the phase.' },
+    T: { m: [[[1, 0], [0, 0]], [[0, 0], [Math.SQRT1_2, Math.SQRT1_2]]], ax: [0, 0, 1], ang: Math.PI / 4, d: 'T: an eighth-turn around the vertical axis. It adds π/4 to the phase.' }
+  };
+  var GS = { cx: 120, cy: 104, R: 72, ca: Math.cos(0.61), sa: Math.sin(0.61), ce: Math.cos(0.31), se: Math.sin(0.31) };
+  function gsP(v) {
+    var depth = GS.ca * v[0] + GS.sa * v[1];
+    return [GS.cx + GS.R * (-GS.sa * v[0] + GS.ca * v[1]), GS.cy - GS.R * (GS.ce * v[2] - GS.se * depth), depth];
+  }
+  V.gsphere = function () {
+    var al = Math.atan2(GS.sa, GS.ca), eq = [[], []];
+    for (var i = 0; i <= 72; i++) {
+      var t = al - Math.PI / 2 + i / 72 * 2 * Math.PI, q = gsP([Math.cos(t), Math.sin(t), 0]);
+      eq[i <= 36 ? 0 : 1].push(q[0].toFixed(1) + ' ' + q[1].toFixed(1));
+    }
+    eq[1].unshift(eq[0][36]);
+    function seg(pts, cls) { return pts.length ? '<path class="' + cls + '" d="M' + pts.join(' L') + '"/>' : ''; }
+    function ax(v, cls) { var a = gsP(v), b = gsP([-v[0], -v[1], -v[2]]); return '<line class="' + cls + '" x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '"/>'; }
+    function lab(v, t) { var q = gsP(v); return '<text class="bs-l sm" x="' + q[0].toFixed(1) + '" y="' + (q[1] + 5).toFixed(1) + '">' + t + '</text>'; }
+    var svgs = '<svg class="bs gs" viewBox="0 0 240 216" role="img" aria-label="Bloch sphere with an arrow showing the qubit state">' +
+      '<defs><radialGradient id="gsg" cx="38%" cy="32%" r="75%"><stop offset="0" style="stop-color:var(--surface)"/><stop offset="1" style="stop-color:var(--accent-soft)"/></radialGradient></defs>' +
+      '<circle class="bs-o" cx="' + GS.cx + '" cy="' + GS.cy + '" r="' + GS.R + '" style="fill:url(#gsg)"/>' +
+      seg(eq[1], 'bs-eb') + ax([1, 0, 0], 'bs-ax') + ax([0, 1, 0], 'bs-ax') + ax([0, 0, 1], 'bs-ax') + seg(eq[0], 'bs-ef') +
+      lab([0, 0, 1.2], '|0⟩') + lab([0, 0, -1.25], '|1⟩') + lab([1.32, 0, 0], '|+⟩') + lab([-1.3, 0, 0], '|−⟩') + lab([0, 1.42, 0], '|+i⟩') +
+      '<line class="bs-drop" x1="0" y1="0" x2="0" y2="0"/>' +
+      '<line class="bs-v" x1="' + GS.cx + '" y1="' + GS.cy + '" x2="0" y2="0"/><circle class="bs-tip" r="5.5"/><circle class="bs-c" cx="' + GS.cx + '" cy="' + GS.cy + '" r="3"/></svg>';
+    function gb(g, cls) { return '<button class="tb gb ' + cls + '" type="button" data-g="' + g + '">' + g + '</button>'; }
+    return '<figure class="vis toy qb"><span class="tag">Illustration</span>' + svgs +
+      '<p class="ket gk" aria-live="polite"></p>' +
+      '<div class="pr"><span>Chance of 0</span><div class="qbar"><div class="pf p0"></div></div><b class="pv0"></b></div>' +
+      '<div class="pr"><span>Chance of 1</span><div class="qbar"><div class="pf p1"></div></div><b class="pv1"></b></div>' +
+      '<p class="tg-h gh">Start from</p><div class="trow n2">' +
+      '<button class="tb gb gr" type="button" data-s="0">|0⟩</button><button class="tb gb gr" type="button" data-s="1">|1⟩</button></div>' +
+      '<p class="tg-h gh">Apply a gate</p><div class="trow n3">' +
+      gb('X', 'gp') + gb('Y', 'gp') + gb('Z', 'gp') + gb('H', 'gh2') + gb('S', 'gph') + gb('T', 'gph') + '</div>' +
+      '<p class="gd" aria-live="polite">Tap a gate to see how it turns the arrow.</p>' +
+      '<p class="gnote">Overall phase is left out: it changes nothing you can measure.</p></figure>';
+  };
+  function gateToy(el) {
+    var st = [[1, 0], [0, 0]], shown = [0, 0, 1], target = [0, 0, 1], raf = 0;
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function mul(m, v) {
+      function c(x, y) { return [x[0] * y[0] - x[1] * y[1], x[0] * y[1] + x[1] * y[0]]; }
+      function add(x, y) { return [x[0] + y[0], x[1] + y[1]]; }
+      return [add(c(m[0][0], v[0]), c(m[0][1], v[1])), add(c(m[1][0], v[0]), c(m[1][1], v[1]))];
+    }
+    function bloch(v) {
+      var a = v[0], b = v[1], re = a[0] * b[0] + a[1] * b[1], im = a[0] * b[1] - a[1] * b[0];
+      return [2 * re, 2 * im, a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]];
+    }
+    function rot(v, k, t) {
+      var c = Math.cos(t), s = Math.sin(t), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+      var x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+      return [0, 1, 2].map(function (i) { return v[i] * c + x[i] * s + k[i] * d * (1 - c); });
+    }
+    function phaseText(ph) {
+      var k = ph / (Math.PI / 4), n = Math.round(k);
+      if (Math.abs(k - n) < 1e-6) return ['0', 'π/4', 'π/2', '3π/4', 'π', '5π/4', '3π/2', '7π/4'][((n % 8) + 8) % 8];
+      return (ph / Math.PI).toFixed(2) + 'π';
+    }
+    function drawArrow(v) {
+      var q = gsP(v), f = gsP([v[0], v[1], 0]), back = q[2] < -0.02;
+      var ln = el.querySelector('.bs-v'), tip = el.querySelector('.bs-tip'), dr = el.querySelector('.bs-drop');
+      ln.setAttribute('x2', q[0].toFixed(1)); ln.setAttribute('y2', q[1].toFixed(1));
+      tip.setAttribute('cx', q[0].toFixed(1)); tip.setAttribute('cy', q[1].toFixed(1));
+      ln.style.opacity = tip.style.opacity = back ? 0.45 : 1;
+      dr.setAttribute('x1', q[0].toFixed(1)); dr.setAttribute('y1', q[1].toFixed(1));
+      dr.setAttribute('x2', f[0].toFixed(1)); dr.setAttribute('y2', f[1].toFixed(1));
+      dr.style.display = Math.abs(v[2]) > 0.97 ? 'none' : '';
+    }
+    function showText() {
+      var a = st[0], b = st[1], p0 = a[0] * a[0] + a[1] * a[1], p1 = Math.max(0, 1 - p0), ph = 0;
+      if (p0 > 1e-9 && p1 > 1e-9) { ph = Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]); ph = ((ph % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); if (2 * Math.PI - ph < 1e-9) ph = 0; }
+      el.querySelector('.gk').innerHTML = '|ψ⟩ = <span class="qa">√' + p0.toFixed(2) + '</span>&thinsp;|0⟩ + <span class="qa">√' + p1.toFixed(2) + '</span>&thinsp;<i>e</i><sup><i>i</i>' + phaseText(ph) + '</sup>&thinsp;|1⟩';
+      el.querySelector('.p0').style.width = (p0 * 100) + '%';
+      el.querySelector('.p1').style.width = (p1 * 100) + '%';
+      el.querySelector('.pv0').textContent = Math.round(p0 * 100) + '%';
+      el.querySelector('.pv1').textContent = Math.round(p1 * 100) + '%';
+    }
+    function animate(axis, ang) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; shown = target; }
+      var from = shown; target = bloch(st);
+      if (reduce || !axis) { shown = target; drawArrow(shown); return; }
+      var t0 = performance.now(), dur = 280 + 220 * ang / Math.PI;
+      (function frame(now) {
+        if (!el.isConnected) { raf = 0; return; }
+        var u = Math.min(1, (now - t0) / dur), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        shown = u < 1 ? rot(from, axis, ang * e) : target;
+        drawArrow(shown);
+        raf = u < 1 ? requestAnimationFrame(frame) : 0;
+      })(t0);
+    }
+    el.querySelector('.vis').addEventListener('click', function (e) {
+      var btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.s) {
+        st = btn.dataset.s === '0' ? [[1, 0], [0, 0]] : [[0, 0], [1, 0]];
+        el.querySelector('.gd').textContent = 'Starting again from |' + btn.dataset.s + '⟩.';
+        showText(); animate(null, 0); return;
+      }
+      var g = GATES[btn.dataset.g];
+      st = mul(g.m, st);
+      el.querySelector('.gd').textContent = g.d;
+      showText(); animate(g.ax, g.ang);
+    });
+    showText(); animate(null, 0);
+  }
+
+  /* Lesson 1, card 2: Dirac notation with a slider for the chance of measuring 1 (Illustration) */
+  V.ket = function () {
+    return '<figure class="vis toy qb"><span class="tag">Illustration</span>' +
+      '<svg class="bs" viewBox="0 0 220 186" role="img" aria-label="Bloch sphere: an arrow from the centre, pointing up for 0 and down for 1">' +
+      '<circle class="bs-o" cx="110" cy="92" r="66"/>' +
+      '<path class="bs-eb" d="M44 92 A66 17 0 0 1 176 92"/><path class="bs-ef" d="M44 92 A66 17 0 0 0 176 92"/>' +
+      '<line class="bs-ax" x1="110" y1="22" x2="110" y2="162"/>' +
+      '<path class="bs-arc" d=""/><text class="bs-th" x="0" y="0">θ</text>' +
+      '<line class="bs-v" x1="110" y1="92" x2="110" y2="26"/><circle class="bs-tip" cx="110" cy="26" r="5.5"/><circle class="bs-c" cx="110" cy="92" r="3"/>' +
+      '<text class="bs-l" x="110" y="14">|0⟩</text><text class="bs-l" x="110" y="182">|1⟩</text></svg>' +
+      '<p class="bs-cap">Bloch sphere: up is |0⟩, down is |1⟩. Without phase, the arrow only swings along this circle.</p>' +
+      '<p class="ket" aria-live="polite">|ψ⟩ = <span class="qa"></span>&thinsp;|0⟩ + <span class="qa1"></span>&thinsp;|1⟩</p>' +
+      '<div class="pr"><span>Chance of 0</span><div class="qbar"><div class="pf p0"></div></div><b class="pv0"></b></div>' +
+      '<div class="pr"><span>Chance of 1</span><div class="qbar"><div class="pf p1"></div></div><b class="pv1"></b></div>' +
+      '<label class="ql" for="qp">Slide to set the chance of measuring 1</label>' +
+      '<input id="qp" type="range" min="0" max="100" step="1" value="50">' +
+      '</figure>';
+  };
+  function ketToy(el) {
+    var r = el.querySelector('#qp');
+    function show() {
+      var p = r.value / 100, q = 1 - p;
+      el.querySelector('.qa').textContent = '√' + q.toFixed(2);
+      el.querySelector('.qa1').textContent = '√' + p.toFixed(2);
+      el.querySelector('.p0').style.width = (q * 100) + '%';
+      el.querySelector('.p1').style.width = (p * 100) + '%';
+      el.querySelector('.pv0').textContent = Math.round(q * 100) + '%';
+      el.querySelector('.pv1').textContent = Math.round(p * 100) + '%';
+      var th = 2 * Math.asin(Math.sqrt(p)), cx = 110, cy = 92, R = 66, ra = 24;
+      var tx = cx + R * Math.sin(th), ty = cy - R * Math.cos(th);
+      var v = el.querySelector('.bs-v'), tip = el.querySelector('.bs-tip');
+      v.setAttribute('x2', tx.toFixed(1)); v.setAttribute('y2', ty.toFixed(1));
+      tip.setAttribute('cx', tx.toFixed(1)); tip.setAttribute('cy', ty.toFixed(1));
+      el.querySelector('.bs-arc').setAttribute('d', th < 0.05 ? '' : 'M' + cx + ' ' + (cy - ra) + ' A' + ra + ' ' + ra + ' 0 0 1 ' + (cx + ra * Math.sin(th)).toFixed(1) + ' ' + (cy - ra * Math.cos(th)).toFixed(1));
+      var thl = el.querySelector('.bs-th'), lr = ra + 12;
+      thl.setAttribute('x', (cx + lr * Math.sin(th / 2)).toFixed(1)); thl.setAttribute('y', (cy - lr * Math.cos(th / 2) + 5).toFixed(1));
+      thl.style.display = th < 0.25 ? 'none' : '';
+      r.setAttribute('aria-valuetext', 'chance of 1: ' + Math.round(p * 100) + '%, chance of 0: ' + Math.round(q * 100) + '%');
+    }
+    r.addEventListener('input', show);
+    show();
+  }
+
+  /* Lesson 5 toy: share of 720 runs flagged, with its Wilson 95% interval, typed by hand from
+     SAGA/attachments/Output/MIRAGE Tables.md (not computed here).
+     λ 0.05, 0.125, 0.17 (non-conforming): Table 1 accuracy and interval (accuracy = share flagged).
+     λ 0.19, 0.25, 0.6, 0.9 (conforming): Table 3 FP rate and interval (= share flagged = 100% − Table 1 accuracy).
+     Rows follow LAMS; columns Noiseless, H2, Forte; each cell [rate, low, high] in %. */
+  var FLAGGED = [
+    [['100.0', '99.5', '100.0'], ['100.0', '99.5', '100.0'], ['100.0', '99.5', '100.0']], /* 0.05  T1 */
+    [['99.9', '99.2', '100.0'], ['99.9', '99.2', '100.0'], ['100.0', '99.5', '100.0']],   /* 0.125 T1 */
+    [['98.2', '96.9', '98.9'], ['98.9', '97.8', '99.4'], ['100.0', '99.5', '100.0']],     /* 0.17  T1 */
+    [['2.4', '1.5', '3.7'], ['97.8', '96.4', '98.6'], ['100.0', '99.5', '100.0']],        /* 0.19  T3 */
+    [['0.0', '0.0', '0.5'], ['90.0', '87.6', '92.0'], ['100.0', '99.5', '100.0']],        /* 0.25  T3 */
+    [['0.0', '0.0', '0.5'], ['0.6', '0.2', '1.4'], ['97.1', '95.6', '98.1']],             /* 0.6   T3 */
+    [['0.0', '0.0', '0.5'], ['0.0', '0.0', '0.5'], ['41.0', '37.4', '44.6']]              /* 0.9   T3 */
+  ];
+  var NOISE = ['Noiseless', 'H2', 'Forte'];
+  var MARKS = ['<circle class="mk" cx="6" cy="6" r="4.6"/>', '<rect class="mk" x="1.8" y="1.8" width="8.4" height="8.4"/>', '<path class="mk" d="M6 1 L11 10.6 L1 10.6 Z"/>'];
+  TOYS['flag-rate'] = {
+    t: 'Try it',
+    h: '<p>Pick a ledger (λ) and a noise level. The bar shows how often the audit flagged that ledger in its 720 simulated runs.</p>',
+    vis: function () {
+      function lb(i) { return '<button class="tb" type="button" data-l="' + i + '" aria-pressed="false">' + LAMS[i] + '</button>'; }
+      function nb(k) {
+        return '<button class="tb tn n' + k + '" type="button" data-n="' + k + '" aria-pressed="false">' +
+          '<svg viewBox="0 0 12 12" aria-hidden="true">' + MARKS[k] + '</svg>' + NOISE[k] + '</button>';
+      }
+      return '<figure class="vis toy"><span class="tag sim">Simulation</span>' +
+        '<p class="tg-h" id="tg-bad"><i>λ</i> · <span class="tFl">should be flagged</span></p>' +
+        '<div class="trow" role="group" aria-labelledby="tg-bad">' + lb(0) + lb(1) + lb(2) + '</div>' +
+        '<p class="tg-h" id="tg-ok"><i>λ</i> · <span class="tOk">should pass</span></p>' +
+        '<div class="trow" role="group" aria-labelledby="tg-ok">' + lb(3) + lb(4) + lb(5) + lb(6) + '</div>' +
+        '<p class="tg-h" id="tg-n">Noise</p>' +
+        '<div class="trow n3" role="group" aria-labelledby="tg-n">' + nb(0) + nb(1) + nb(2) + '</div>' +
+        '<div class="tout" aria-live="polite">' +
+        '<p class="tr">Flagged in <b class="tv-rate"></b> of 720 runs</p>' +
+        '<div class="tbar" aria-hidden="true"><div class="tfill"></div><div class="tci"></div></div>' +
+        '<p class="tci-t"></p><p class="tvd"></p></div></figure>';
+    },
+    after: function (el) {
+      var sel = { l: 3, n: 1 }; /* λ 0.19 at H2 */
+      var lbs = el.querySelectorAll('.tb[data-l]'), nbs = el.querySelectorAll('.tb[data-n]');
+      function show() {
+        var c = FLAGGED[sel.l][sel.n], bad = sel.l < 3, i;
+        for (i = 0; i < lbs.length; i++) lbs[i].setAttribute('aria-pressed', String(i === sel.l));
+        for (i = 0; i < nbs.length; i++) nbs[i].setAttribute('aria-pressed', String(i === sel.n));
+        el.querySelector('.tv-rate').textContent = c[0] + '%';
+        var fill = el.querySelector('.tfill'), ci = el.querySelector('.tci');
+        fill.style.width = c[0] + '%';
+        fill.style.background = 'var(--c' + sel.n + ')';
+        ci.style.left = c[1] + '%';
+        ci.style.right = (100 - parseFloat(c[2])).toFixed(1) + '%';
+        el.querySelector('.tci-t').innerHTML = 'Wilson 95%: <span class="nw">' + c[1] + '%–' + c[2] + '%</span>';
+        var v = el.querySelector('.tvd');
+        v.className = 'tvd ' + (bad ? 'ok' : 'fl');
+        v.textContent = bad ? '✓ Correct: this ledger should be flagged.' : 'Clean ledger: each flag is a false accusation.';
+      }
+      el.querySelector('.toy').addEventListener('click', function (e) {
+        var b = e.target.closest('.tb');
+        if (!b) return;
+        if (b.hasAttribute('data-l')) sel.l = +b.getAttribute('data-l');
+        else sel.n = +b.getAttribute('data-n');
+        show();
+      });
+      show();
+    }
+  };
 
   /* ---------------- Lessons ----------------
      Each lesson keeps one marked toy slot ({ toy: ... }) for stages 2-3.
      Toy slots are skipped by the player until the toy exists. */
   var LESSONS = [
     {
-      title: 'Quantum computation and noise', time: 'about 2 min',
+      title: 'Quantum computation and noise', time: 'about 5 min',
       cover: 'What a qubit is, how computing can be blind, and that real hardware makes errors.',
       cards: [
         { t: 'A qubit', vis: V.qubit,
           h: '<p>An ordinary bit is either 0 or 1. A <b>qubit</b> can be in a <b>superposition</b>: a mix of 0 and 1, with weights that set how likely each one is. When you measure it, you get a single 0 or 1.</p>' },
+        { t: 'Writing a qubit down', vis: V.ket, after: ketToy,
+          h: '<p>Physicists write a qubit’s state in <b>Dirac notation</b>: <span class="nw ketx">|ψ⟩ = <i>a</i>|0⟩ + <i>b</i>|1⟩</span>. |0⟩ and |1⟩ are the two possible results; <i>a</i> and <i>b</i> are <b>amplitudes</b>. The squared size of an amplitude, |<i>a</i>|², gives the chance of that result, so the two chances add up to 1. Slide to change the mix.</p>' +
+            '<p>Lesson 2 mixes Benford’s digit pattern with its reverse in a similar way, using a number called λ.</p>' },
         { t: 'Gates change it', vis: V.gates,
           h: '<p>A quantum program is a chain of <b>gates</b>. Each gate turns the qubit’s state, a bit like rotating an arrow. A calculation uses many gates in a row.</p>' },
+        { t: 'Gates on the Bloch sphere', vis: V.gsphere, after: gateToy, top: true,
+          h: '<p>Each gate turns the arrow. X, Y and Z are half-turns around their axes, and H turns |0⟩ into |+⟩, an even mix. Now the <b>phase</b> <i>φ</i> in <span class="nw ketx"><i>e</i><sup><i>iφ</i></sup></span> matters: it sets which way the arrow points around the vertical axis. The phase gates S and T turn it around the vertical axis, changing the phase but not the chances.</p>' },
         { t: 'Computing blind', vis: V.blind,
           h: '<p><b>Blind computation</b> lets you run a calculation on someone else’s quantum computer without that computer seeing your data. It does the work, but cannot learn your data or the answer, only roughly how big the job is.</p>' },
         { t: 'Real hardware makes errors', vis: V.noise,
           h: '<p>On real machines, every gate has a small chance of going wrong. The chance at each gate is small, but over a long chain of gates the errors add up and blur the result.</p>' },
         { t: 'Two error rates', vis: V.rates,
           h: '<p>The study uses two published error rates for <b>two-qubit gates</b>: <b>H2</b> at ' + e3('1.84') + ' and <b>Forte</b> at ' + e3('4.64') + '. Forte’s rate is higher, so it is the noisier of the two.</p>' },
-        { toy: 'noise-slider' } /* stage 3 toy slot */
+        { toy: 'noise-slider' }
       ],
       check: {
         q: 'More noise makes results:',
@@ -470,7 +915,7 @@
       }
     },
     {
-      title: 'Benford’s Law', time: 'about 2 min',
+      title: 'Benford’s Law', time: 'about 3 min',
       cover: 'The first-digit pattern that auditors use as a screen for manipulated figures.',
       cards: [
         { t: 'First digits', vis: V.digits,
@@ -483,7 +928,7 @@
           h: '<p>Auditors use Benford’s Law as a screen for manipulated figures: a ledger whose first digits stray far from the pattern is worth a closer look.</p>' },
         { t: 'Mixing with λ', vis: V.mix,
           h: '<p>To test the audit, the study builds ledgers that mix Benford with its reverse, where 9 leads most often. The mix is set by <b>λ</b>: the higher λ, the closer to Benford.</p>' },
-        { toy: 'lambda-bars' } /* stage 3 toy slot */
+        { toy: 'lambda-bars' }
       ],
       check: {
         q: 'Which ledger looks natural?',
@@ -503,11 +948,12 @@
           h: '<p>First, the ledger’s digit pattern, the shares of first digits 1 to 9, is encoded in <b>4 qubits</b>.</p>' },
         { t: 'A side-by-side test', vis: V.cswap,
           h: '<p>A <b>controlled-SWAP test</b> (CSWAP) puts the ledger’s pattern beside the Benford pattern and checks how much the two overlap.</p>' },
+        { t: 'Overlap as a dot product', vis: V.dot, after: dotToy,
+          h: '<p>Think of each digit pattern as an arrow: a quantum state. The test asks how well the ledger’s arrow |ψ⟩ lines up with Benford’s arrow |B⟩. Their <b>dot product</b> ⟨B|ψ⟩ is the length of one arrow’s shadow on the other, and the overlap is its square, <span class="nw"><i>F</i> = ⟨B|ψ⟩<sup>2</sup></span>. Slide λ toward Benford and the arrows close up.</p>' },
         { t: 'The overlap, F', vis: V.meter,
           h: '<p>The result is the overlap, <b><i>F</i></b>. <span class="nw"><i>F</i> = 1</span> means the two patterns are identical. The more the ledger differs from Benford, the lower <i>F</i> gets.</p>' },
         { t: 'Close to Benford, close to 1', vis: V.meter2,
-          h: '<p>So a high-λ ledger, close to Benford, has <i>F</i> near 1, and a low-λ ledger has a lower <i>F</i>. One number now sums up the whole ledger.</p>' },
-        { toy: 'overlap-meter' } /* stage 3 toy slot */
+          h: '<p>So a high-λ ledger, close to Benford, has <i>F</i> near 1, and a low-λ ledger has a lower <i>F</i>. One number now sums up the whole ledger.</p>' }
       ],
       check: {
         q: 'Two identical patterns overlap:',
@@ -517,18 +963,20 @@
       }
     },
     {
-      title: 'IQAE', time: 'about 2 min',
+      title: 'IQAE', time: 'about 3 min',
       cover: 'How the audit estimates that overlap and decides: pass or flag.',
       cards: [
         { t: 'Estimating the overlap', vis: V.repeat,
           h: '<p>Measuring gives only a 0 or a 1 each time, never <i>F</i> itself. <b>Iterative Quantum Amplitude Estimation</b> (IQAE) runs the circuit many times, in rounds that add amplifying steps, and turns the counts into an estimate called ' + FH + ' (“f-hat”).</p>' },
         { t: 'Narrowing in', vis: V.narrow,
           h: '<p>Each round gives a <b>confidence interval</b>: a range that should contain the true value. Round by round, IQAE narrows that range.</p>' },
+        { t: 'Grover steps and ε', vis: V.grover, after: groverToy,
+          h: '<p>In each round, IQAE applies <b>Grover steps</b>. Each step turns the state by 2θ, where θ is set by the overlap, so after <i>k</i> steps a small difference in θ has grown <span class="nw">2<i>k</i> + 1</span> times. Each round’s circuit is measured 1,024 times, so a round with <i>k</i> steps costs <span class="nw">1,024 × <i>k</i></span> oracle queries. More steps give a narrower interval, until it fits inside ε.</p>' },
         { t: 'How narrow, how sure', vis: V.eps,
           h: '<p>Two settings control it. <span class="nw">ε = 0.01</span> is the precision it aims for. <span class="nw">α = 0.05</span> is the largest chance it accepts that its final interval misses the true value.</p>' },
         { t: 'The verdict', vis: V.decide,
           h: '<p>Then the audit decides. If ' + FH + ' is at least ' + TAU + ', the ledger <b>passes</b>. Below τ, it is <b>flagged</b> as not following Benford’s Law.</p>' },
-        { toy: 'iqae-rounds' } /* stage 3 toy slot */
+        { toy: 'iqae-rounds' }
       ],
       check: {
         q: FH + ' is above τ. The ledger is:',
@@ -538,7 +986,7 @@
       }
     },
     {
-      title: 'Tie back to noise', time: 'about 2 min',
+      title: 'Tie back to noise', time: 'about 3 min',
       cover: 'What happens to the audit’s verdicts when noise is added.',
       cards: [
         { t: 'The experiment', vis: V.grid,
@@ -551,7 +999,7 @@
           h: '<p>At H2, the clean ledger λ 0.19 was flagged in 97.8% of its 720 runs, and λ 0.25 in 90.0%. At Forte, even λ 0.9, the closest to Benford, was flagged in 41.0%.</p>' },
         { t: 'Bad ledgers are still caught', vis: V.tp,
           h: '<p>The non-conforming ledgers were already below τ. Noise only pushes them lower, so they are still caught: at Forte, all three were flagged in 100.0% of runs.</p>' },
-        { toy: 'flag-rate' } /* stage 2 toy slot */
+        { toy: 'flag-rate' }
       ],
       check: {
         q: 'Noise makes the audit mostly:',
@@ -561,13 +1009,13 @@
       }
     },
     {
-      title: 'The findings', time: 'about 3 min',
+      title: 'The findings', time: 'about 4 min',
       cover: 'Every simulated run on one chart, and what the study concludes.',
       cards: [
         chartCard('Every run on one chart',
-          '<p>Each dot is one simulated run’s ' + FH + ': 720 per λ in each panel. The dark line is the true overlap <i>F</i>; the dashed line is ' + TAU + '. Above τ passes, below is flagged.</p>', 0),
+          '<p>The line with diamonds is the true overlap <i>F</i> at each λ; the dashed line is ' + TAU + '. Above τ passes, below is flagged. Next come the runs: one dot per run’s ' + FH + ', 720 per λ at each noise level.</p>', 0),
         chartCard('Noiseless: on target',
-          '<p>Without noise (<b class="k0">blue</b>), the runs sit right on the true value. Almost every run gets the right verdict.</p>', 1),
+          '<p>Without noise (<b class="k0">blue</b>), the runs sit right on the true value. Almost every run gets the right verdict. Tap Noiseless, H2 or Forte to show or hide a layer.</p>', 1),
         chartCard('H2: falling into bands',
           '<p>At H2 (<b class="k1">orange</b>), the runs fall below the true value and cluster into bands. The two clean ledgers nearest τ, λ 0.19 and 0.25, mostly drop beneath it.</p>', 2),
         chartCard('Forte: further still',
@@ -587,7 +1035,7 @@
   /* ---------------- DOM ---------------- */
   var $ = function (id) { return document.getElementById(id); };
   var roadEl = $('roadmap'), lessonEl = $('lesson'), lbody = $('lbody'), lnext = $('lnext'), lback = $('lback');
-  var sheet = $('sheet'), viewer = $('viewer');
+  var sheet = $('sheet');
   var navFlag = false, skipGranted = false, savedY = 0;
 
   function nextUp() {
@@ -615,6 +1063,7 @@
 
   function showRoadmap() {
     var wasLesson = !lessonEl.hidden;
+    dropChart(); dropToy();
     lessonEl.hidden = true;
     roadEl.hidden = false;
     document.title = 'MIRAGE';
@@ -701,9 +1150,12 @@
   var P = null;
   function openLesson(n, fromRoad) {
     var L = LESSONS[n - 1];
-    var steps = L.cards.filter(function (c) { return !c.toy; });
+    var steps = L.cards
+      .filter(function (c) { return !c.toy || TOYS[c.toy]; })
+      .map(function (c) { return c.toy ? TOYS[c.toy] : c; });
     if (L.check) steps = steps.concat([{ check: L.check }]);
     P = { n: n, L: L, steps: steps, idx: 0, solved: false, fromRoad: fromRoad };
+    if (n === 6) chartScript();
     roadEl.hidden = true;
     lessonEl.hidden = false;
     document.title = L.title.replace(/’/g, '\'') + ' · MIRAGE';
@@ -716,6 +1168,7 @@
 
   function renderStep(dir) {
     var s = P.steps[P.idx], el = document.createElement('article');
+    dropChart(); dropToy();
     el.className = 'card ' + dir;
     if (s.check) {
       var c = s.check;
@@ -733,7 +1186,8 @@
         answer(el, c, b);
       });
     } else {
-      el.innerHTML = (s.vis ? s.vis() : '') + '<h2 tabindex="-1">' + s.t + '</h2>' + s.h;
+      var hd = '<h2 tabindex="-1">' + s.t + '</h2>', vis = s.vis ? s.vis() : '';
+      el.innerHTML = s.top ? hd + vis + s.h : vis + hd + s.h;
     }
     lbody.innerHTML = '';
     lbody.appendChild(el);
@@ -808,28 +1262,8 @@
     else location.replace('#/');
   }
 
-  /* ---------------- Chart viewer ---------------- */
-  var viewerFrom = null;
-  function openViewer(e) {
-    viewerFrom = e && e.currentTarget;
-    var sc = $('vscroll');
-    if (!sc.firstChild) sc.innerHTML = '<img src="chart-1.png" width="2600" height="919" alt="' + esc(CHART_ALT) + '">';
-    viewer.hidden = false;
-    sc.scrollLeft = 0;
-    $('vclose').focus();
-  }
-  function closeViewer() {
-    if (viewer.hidden) return;
-    viewer.hidden = true;
-    if (viewerFrom && document.body.contains(viewerFrom)) viewerFrom.focus();
-  }
-  $('vclose').addEventListener('click', closeViewer);
-  viewer.addEventListener('keydown', function (e) { if (e.key === 'Tab') { e.preventDefault(); $('vclose').focus(); } });
-
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    if (!viewer.hidden) closeViewer();
-    else if (!sheet.hidden) closeSheet();
+    if (e.key === 'Escape' && !sheet.hidden) closeSheet();
   });
 
   /* ---------------- Router ---------------- */
@@ -841,7 +1275,6 @@
     var from = navFlag;
     navFlag = false;
     closeSheet(true);
-    if (!viewer.hidden) viewer.hidden = true;
     if (m) {
       var n = +m[1];
       if (isOpen(n) || (n === 6 && skipGranted)) { openLesson(n, from); return; }
